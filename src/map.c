@@ -35,6 +35,7 @@ Map* map_generate(int floor) {
     m->floor = floor;
     m->portal_active = 0;
     m->edge_transitions = 0;
+    m->floor_start_time = time(NULL); 
 
     // Создаем пустую сетку
     m->grid = (char**)malloc(m->height * sizeof(char*));
@@ -55,7 +56,7 @@ Map* map_generate(int floor) {
     } while (m->hero_x == m->camp_x && m->hero_y == m->camp_y);
 
     // МАССИВ СУЩНОСТЕЙ
-    int max_entities = (m->width * m->height) * 30 / 100; // Выделяем под 30% карты
+    int max_entities = m->width * m->height;
     m->entities = (Entity*)malloc(max_entities * sizeof(Entity));
     m->entity_count = 0;
 
@@ -121,7 +122,6 @@ void map_display(const Map *m) {
     }
 }
 
-
 // Логика движения монстров и дичи (Вариант 4)
 void map_update_entities(Map *m, int hero_x, int hero_y) {
     for (int i = 0; i < m->entity_count; i++) {
@@ -130,32 +130,24 @@ void map_update_entities(Map *m, int hero_x, int hero_y) {
 
         // --- ВАРИАНТ 4: ПУГЛИВАЯ ДИЧЬ (КРОЛИК) ---
         if (e->type == ENT_ANIMAL) {
-            // Считаем расстояние от кролика до героя
             int dist_x = abs(e->x - hero_x);
             int dist_y = abs(e->y - hero_y);
             
-            // Если герой в радиусе 3 клеток — кролик пугается и бежит
             if (dist_x <= 3 && dist_y <= 3) {
                 int new_x = e->x;
                 int new_y = e->y;
 
-                // Выбираем, в какую сторону бежать (по X или по Y)
-                // Если по X расстояние больше, бежим по X, иначе по Y
                 if (dist_x > dist_y) {
                     new_x += (e->x > hero_x) ? 1 : -1; 
                 } else {
                     new_y += (e->y > hero_y) ? 1 : -1;
                 }
 
-                // Проверяем, можно ли сделать шаг (не выходим за границы и не в стену)
                 if (new_x >= 0 && new_x < m->width && new_y >= 0 && new_y < m->height) {
                     if (m->grid[new_y][new_x] == CELL_EMPTY) {
-                        // Стираем кролика со старого места
                         m->grid[e->y][e->x] = CELL_EMPTY; 
-                        // Переносим координаты
                         e->x = new_x; 
                         e->y = new_y;
-                        // Рисуем на новом месте
                         m->grid[e->y][e->x] = e->symbol; 
                     }
                 }
@@ -163,7 +155,6 @@ void map_update_entities(Map *m, int hero_x, int hero_y) {
         }
         // --- МОНСТРЫ (БЛУЖДАНИЕ) ---
         else if (e->type == ENT_MONSTER) {
-            // Монстр делает случайный шаг в одну из 4 сторон
             int dir = rand() % 4;
             int nx = e->x;
             int ny = e->y;
@@ -173,7 +164,6 @@ void map_update_entities(Map *m, int hero_x, int hero_y) {
             else if (dir == 2) nx--; // Влево
             else if (dir == 3) nx++; // Вправо
 
-            // Проверка границ и пустой клетки
             if (nx >= 0 && nx < m->width && ny >= 0 && ny < m->height) {
                 if (m->grid[ny][nx] == CELL_EMPTY) {
                     m->grid[e->y][e->x] = CELL_EMPTY;
@@ -186,12 +176,35 @@ void map_update_entities(Map *m, int hero_x, int hero_y) {
     }
 }
 
+// Вспомогательная функция для открытия портала
+static void map_open_portal(Map *m) {
+    for (int y = 0; y < m->height; y++) {
+        for (int x = 0; x < m->width; x++) {
+            if (m->grid[y][x] != CELL_EMPTY || (x == m->hero_x && y == m->hero_y)) continue;
+            m->portal_x = x;
+            m->portal_y = y;
+            m->grid[y][x] = CELL_PORTAL;
+            m->portal_active = 1;
+            return;
+        }
+    }
+}
+
+// Вспомогательная функция для времени
+static void advance_time(GameTime *t, int hours) {
+    t->hour += hours;
+    t->day += t->hour / HOURS_IN_DAY;
+    t->hour %= HOURS_IN_DAY;
+}
+
 void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
     if (p->stamina <= 0) { printf("Ошибка: нет выносливости!\n"); return; }
     if (t->hour == NIGHT_HOUR) { printf("Ошибка: ночью все спят!\n"); return; }
 
     Map *m = map_generate(1);
+    if (!m) { printf("Не удалось создать карту.\n"); return; }
     int in_adventure = 1;
+    int steps = 0;
     int total_resources_gathered = 0;
     int total_monsters_killed = 0;
     char last_event[128] = "Вы вошли в лес...";
@@ -234,28 +247,26 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
 
         // --- ФАЗА 2: UPDATE (Обновление мира) ---
         
-        // Ищем сущность на клетке, куда хотим шагнуть
         Entity *target = entity_get_at(m->entities, m->entity_count, r.x, r.y);
 
         if (target) {
-            // Взаимодействие вместо шага (тратим 2 выносливости)
             if (p->stamina < 2) {
                 snprintf(last_event, sizeof(last_event), "Не хватает сил для действия!");
                 continue;
             }
             p->stamina -= 2;
 
-            // 1. РУБКА РЕСУРСОВ (Дерево T / Камень R)
+            // 1. РУБКА РЕСУРСОВ
             if (target->type == ENT_TREE || target->type == ENT_ROCK) {
                 target->hp -= p->attack;
                 snprintf(last_event, sizeof(last_event), "Вы ударили %c на %d урона! Осталось HP: %d", target->symbol, p->attack, target->hp);
                 
                 if (target->hp <= 0) {
                     entity_kill(target);
-                    m->grid[target->y][target->x] = CELL_EMPTY; // Убираем с карты
+                    m->grid[target->y][target->x] = CELL_EMPTY; 
                     total_resources_gathered++;
+                    p->stats.resources_gathered++;
                     
-                    // Пытаемся положить в инвентарь
                     int slot = -1;
                     for (int i = 0; i < INVENTORY_SIZE; i++) {
                         if (p->inventory[i] == ITEM_EMPTY) { slot = i; break; }
@@ -268,7 +279,7 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
                     }
                 }
             }
-            // 2. АПТЕЧКА (+)
+            // 2. АПТЕЧКА
             else if (target->type == ENT_HEAL) {
                 entity_kill(target);
                 m->grid[target->y][target->x] = CELL_EMPTY;
@@ -276,10 +287,9 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
                 p->stamina += 10; if (p->stamina > p->max_stamina) p->stamina = p->max_stamina;
                 snprintf(last_event, sizeof(last_event), "Вы съели ягоды! +20 HP, +10 Вын.");
             }
-            // 3. БОЙ (Монстр M)
+            // 3. БОЙ
             else if (target->type == ENT_MONSTER) {
-                // Бьем мы
-                int dmg = p->attack - (target->dodge_chance > 0 ? (target->dodge_chance / 10) : 0); // Условная защита
+                int dmg = p->attack - (target->dodge_chance > 0 ? (target->dodge_chance / 10) : 0); 
                 if (dmg < 1) dmg = 1;
                 target->hp -= dmg;
                 
@@ -287,23 +297,21 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
                     entity_kill(target);
                     m->grid[target->y][target->x] = CELL_EMPTY;
                     total_monsters_killed++;
-                    p->gold += 10 * m->floor; // Награда
+                    p->gold += 10 * m->floor;
                     snprintf(last_event, sizeof(last_event), "Монстр повержен! +%d золота.", 10 * m->floor);
                 } else {
-                    // Бьет он
                     int enemy_dmg = target->attack - (p->defense / 2);
                     if (enemy_dmg < 1) enemy_dmg = 1;
                     p->hp -= enemy_dmg;
+                    if (enemy_dmg > p->stats.max_damage_taken) p->stats.max_damage_taken = enemy_dmg; 
                     snprintf(last_event, sizeof(last_event), "Бой! Вы нанесли %d, получили %d.", dmg, enemy_dmg);
                 }
             }
-            // 4. ДИЧЬ (Кролик r)
+            // 4. ДИЧЬ
             else if (target->type == ENT_ANIMAL) {
-                // Проверка на уклонение (Вариант 4)
                 int dodge_roll = rand() % 100;
                 if (dodge_roll < target->dodge_chance) {
                     snprintf(last_event, sizeof(last_event), "Кролик увернулся и убежал!");
-                    // Кролик делает шаг в сторону
                 } else {
                     entity_kill(target);
                     m->grid[target->y][target->x] = CELL_EMPTY;
@@ -316,14 +324,46 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
             m->hero_x = r.x;
             m->hero_y = r.y;
             p->stamina -= STEP_STAMINA_COST;
-            player_update_hunger(p, 0, 1);
+            steps++;
+            p->stats.total_steps++; // Считаем шаги
+            if (steps % STEPS_PER_HOUR == 0) advance_time(t, 1);
+            player_update_hunger(p, 0, steps);
             snprintf(last_event, sizeof(last_event), "Вы сделали шаг.");
+
+            if (m->portal_active && r.x == m->portal_x && r.y == m->portal_y) {
+                if (p->stamina <= FLOOR_STAMINA_COST || p->hp <= 0) {
+                    snprintf(last_event, sizeof(last_event), "Не хватает сил для перехода.");
+                } else {
+                    // Замер времени прохождения этажа
+                    time_t end_time = time(NULL);
+                    double elapsed = difftime(end_time, m->floor_start_time);
+                    if (elapsed < p->stats.best_floor_time) p->stats.best_floor_time = elapsed;
+                    if (m->floor > p->stats.max_floor_reached) p->stats.max_floor_reached = m->floor;
+                    Map *next = map_generate(m->floor + 1);
+                    if (next) {
+                        map_destroy(m);
+                        m = next;
+                        p->stamina -= FLOOR_STAMINA_COST;
+                        advance_time(t, FLOOR_TIME_COST);
+                        player_update_hunger(p, FLOOR_TIME_COST, 0);
+                        snprintf(last_event, sizeof(last_event), "Вы вышли на следующую поляну.");
+                        continue;
+                    }
+                    snprintf(last_event, sizeof(last_event), "Не удалось создать следующую поляну.");
+                }
+            } else if (!m->portal_active) {
+                m->edge_transitions += r.crossed_edge;
+                if (m->edge_transitions >= PORTAL_THRESHOLD) {
+                    map_open_portal(m);
+                    if (m->portal_active) {
+                        snprintf(last_event, sizeof(last_event), "На карте открылся портал (P).");
+                    }
+                }
+            }
         }
 
-        // Движение монстров (Вариант 4)
         map_update_entities(m, m->hero_x, m->hero_y);
 
-        // Проверки на смерть/обморок
         if (p->hp <= 0 || p->stamina <= 0) {
             printf("\n[ОБМОРОК! Вы потеряли сознание...]\n");
             p->gold /= 2;
@@ -331,9 +371,6 @@ void action_adventure(Player *p, GameTime *t, const char item_names[MAX_ITEMS][M
             in_adventure = 0;
         }
     }
-    // Записываем отчет в дневник перед выходом
     action_save_adventure_report(*t, m->floor, total_resources_gathered, total_monsters_killed);
-    
-    map_destroy(m); // Очистка памяти
+    map_destroy(m);
 }
-

@@ -3,20 +3,17 @@
 
 #include "game.h"
 #include "player.h"
-#include "entity.h" // Подключаем новый модуль
+#include "entity.h"
 
 typedef struct {
-    char **grid;       // Сетка символов (нужна для быстрой отрисовки)
-    int width, height;
-    int floor;
-    int hero_x, hero_y;
-    int camp_x, camp_y;
+    char **grid;
+    int width, height, floor;
+    int hero_x, hero_y, camp_x, camp_y;
     int portal_active, portal_x, portal_y;
     int edge_transitions;
-
-    // НОВОЕ: Массив объектов на этаже
     Entity *entities;
     int entity_count;
+    time_t floor_start_time; // [ЛР7] Время входа на этаж
 } Map;
 
 typedef struct {
