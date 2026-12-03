@@ -8,6 +8,7 @@
 #include "src/utils.h"
 #include "src/player.h"
 #include "src/map.h"
+#include "src/save.h"
 
 void action_time_management(Player *p, GameTime *t) {
     int choice = -1;
@@ -38,7 +39,7 @@ void action_time_management(Player *p, GameTime *t) {
     }
 }
 
-int main() {
+int main(int argc, char *argv[]) {
     setlocale(LC_ALL, "Russian");
     srand(time(NULL)); 
 
@@ -47,6 +48,13 @@ int main() {
     load_item_catalogue(item_names);
     
     Player *player = NULL;
+
+    // [ЛР7] АРГУМЕНТЫ КОМАНДНОЙ СТРОКИ
+    if (argc > 1) {
+        printf("Попытка автозагрузки профиля из файла: %s\n", argv[1]);
+        player = save_load_player(argv[1], &time_tracker);
+    }
+
     int choice = -1;
 
     do {
@@ -62,12 +70,16 @@ int main() {
         printf(" 9. Записать в дневник\n");
         printf(" 10. Проверить рецепты\n");
         printf(" 11. Отправиться в приключение\n");
-        printf(" 12. Выход\n");
+        // [ЛР7] Новые пункты
+        printf(" 12. Сохранить игру\n");
+        printf(" 13. Загрузить игру\n");
+        printf(" 14. Показать статистику\n");
+        printf(" 15. Выход\n");
         printf("Выберите действие: ");
         choice = get_safe_int();
 
-        // Защита: если персонажа нет, доступны только 1 и 12
-        if (player == NULL && choice != 1 && choice != 12) {
+        // Защита: если персонажа нет, доступны только 1, 13 и 15
+        if (player == NULL && choice != 1 && choice != 13 && choice != 15) {
             printf("Ошибка: Сначала создайте персонажа!\n");
             continue;
         }
@@ -89,11 +101,43 @@ int main() {
             case 9: action_save_to_diary(player->name, time_tracker, player->inventory, item_names, INVENTORY_SIZE); break;
             case 10: action_check_recipes(player->inventory, item_names, INVENTORY_SIZE); break;
             case 11: action_adventure(player, &time_tracker, item_names); break;
-            case 12: printf("Выход...\n"); break;
+            // [ЛР7] Сохранение
+            case 12: 
+                printf("Введите имя файла для сохранения (например, save.txt): ");
+                char save_filename[MAX_NAME_LEN];
+                get_safe_string(save_filename, MAX_NAME_LEN);
+                save_save_player(player, &time_tracker, save_filename);
+                break;
+            
+            // [ЛР7] Загрузка
+            case 13: 
+                printf("Введите имя файла для загрузки (например, save.txt): ");
+                char load_filename[MAX_NAME_LEN];
+                get_safe_string(load_filename, MAX_NAME_LEN);
+                
+                if (player != NULL) {
+                    printf("Внимание! Текущий персонаж будет удален перед загрузкой.\n");
+                    player_destroy(player);
+                }
+                player = save_load_player(load_filename, &time_tracker);
+                break;
+            
+            // [ЛР7] Статистика
+            case 14: 
+                player_print_stats(player); 
+                break;
+
+            case 15: printf("Выход...\n"); break; // (было 12)
             default: printf("Неверный пункт меню.\n"); break;
         }
-    } while (choice != 12);
+    } while (choice != 15); // (было 12)
 
-    if (player != NULL) player_destroy(player);
+    if (player != NULL) {
+        // [ЛР7] Выводим итоговую статистику перед очисткой памяти
+        printf("\n=== ИТОГОВАЯ СТАТИСТИКА ПЕРЕД ВЫХОДОМ ===\n");
+        player_print_stats(player);
+        player_destroy(player);
+    }
     return 0;
 }
+    
