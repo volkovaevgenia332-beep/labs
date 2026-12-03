@@ -25,10 +25,10 @@ Player* player_create(void) {
     p->stats.total_steps = 0;
     p->stats.resources_gathered = 0;
     p->stats.monsters_killed = 0;
-    p->stats.max_floor_reached = 0;
+    p->stats.max_distance = 0; 
     p->stats.max_damage_dealt = 0;
     p->stats.max_damage_taken = 0;
-    p->stats.best_floor_time = 999999.0;
+    p->stats.best_card_time = 999999.0;
     p->stats.total_playtime = 0.0;
     p->stats.checksum = 0;
     p->session_start_time = time(NULL);
@@ -129,10 +129,10 @@ void player_print_stats(const Player *p) {
     printf(" Сделано шагов: %d\n", p->stats.total_steps);
     printf(" Добыто ресурсов: %d\n", p->stats.resources_gathered);
     printf(" Побеждено монстров: %d\n", p->stats.monsters_killed);
-    printf(" Максимальный этаж: %d\n", p->stats.max_floor_reached);
+    printf(" Максимальная дистанция: %d\n", p->stats.max_distance);
     printf(" Макс. нанесенный урон: %d\n", p->stats.max_damage_dealt);
     printf(" Макс. полученный урон: %d\n", p->stats.max_damage_taken);
-    printf(" Рекорд прохождения этажа: %.0f сек.\n", p->stats.best_floor_time);
+    printf(" Рекорд прохождения карты: %.0f сек.\n", p->stats.best_card_time);
     printf(" Общее время в игре: %.0f сек. (%.1f мин.)\n", 
            p->stats.total_playtime, p->stats.total_playtime / 60.0);
     printf("===================================\n\n");

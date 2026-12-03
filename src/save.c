@@ -5,7 +5,7 @@
 #include <string.h>
 #include <time.h>
 
-// Функция вычисления контрольной суммы
+// [ВАРИАНТ 4] Функция вычисления контрольной суммы
 unsigned long calculate_checksum(Player *p, GameTime *t) {
     unsigned long hash = 5381;
     // Хэшируем имя
@@ -40,13 +40,13 @@ void save_save_player(Player *p, GameTime *t, const char *filename) {
     }
     fprintf(f, "\n");
 
-    // Записываем статистику
+    // Записываем статистику (ИСПОЛЬЗУЕМ НОВЫЕ ПОЛЯ!)
     fprintf(f, "%d %d %d %d %d %d %.2f %.2f\n", 
             p->stats.total_steps, p->stats.resources_gathered, p->stats.monsters_killed,
-            p->stats.max_floor_reached, p->stats.max_damage_dealt, p->stats.max_damage_taken,
-            p->stats.best_floor_time, p->stats.total_playtime);
+            p->stats.max_distance, p->stats.max_damage_dealt, p->stats.max_damage_taken,
+            p->stats.best_card_time, p->stats.total_playtime);
 
-    // Вычисляем и записываем хэш последней строкой
+    // [ВАРИАНТ 4] Вычисляем и записываем хэш последней строкой
     unsigned long checksum = calculate_checksum(p, t);
     fprintf(f, "%lu\n", checksum);
 
@@ -77,11 +77,11 @@ Player* save_load_player(const char *filename, GameTime *t) {
     // Читаем инвентарь
     for (int i = 0; i < INVENTORY_SIZE; i++) fscanf(f, "%d", &p->inventory[i]);
     
-    // Читаем статистику
+    // Читаем статистику (ИСПОЛЬЗУЕМ НОВЫЕ ПОЛЯ!)
     fscanf(f, "%d %d %d %d %d %d %lf %lf", 
            &p->stats.total_steps, &p->stats.resources_gathered, &p->stats.monsters_killed,
-           &p->stats.max_floor_reached, &p->stats.max_damage_dealt, &p->stats.max_damage_taken,
-           &p->stats.best_floor_time, &p->stats.total_playtime);
+           &p->stats.max_distance, &p->stats.max_damage_dealt, &p->stats.max_damage_taken,
+           &p->stats.best_card_time, &p->stats.total_playtime);
 
     // [ВАРИАНТ 4] Читаем хэш из файла
     unsigned long saved_checksum = 0;
@@ -91,7 +91,7 @@ Player* save_load_player(const char *filename, GameTime *t) {
     }
     fclose(f);
 
-    // Сверяем хэши
+    // [ВАРИАНТ 4] Сверяем хэши
     unsigned long current_checksum = calculate_checksum(p, t);
     if (saved_checksum != current_checksum) {
         printf("\n[ВНИМАНИЕ!] Файл сохранения был изменён читером!\n");

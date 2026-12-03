@@ -15,13 +15,14 @@ typedef struct {
     int total_steps;
     int resources_gathered;
     int monsters_killed;
-    int max_floor_reached;
+    int max_distance;        
     int max_damage_dealt;
     int max_damage_taken;
-    double best_floor_time;
+    double best_card_time;    
     double total_playtime;
-    unsigned long checksum; // [Вариант 4]
+    unsigned long checksum;
 } Stats;
+
 
 typedef struct {
     char name[MAX_NAME_LEN];
